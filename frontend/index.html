@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Epi-Sense — Malaria Early Warning System</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:Arial,sans-serif;background:#F0F2F5;color:#333;}
+
+/* TOP NAV */
+.navbar{background:#1F3864;color:#fff;padding:14px 24px;
+        display:flex;align-items:center;justify-content:space-between;}
+.navbar h1{font-size:20px;font-weight:700;}
+.navbar .subtitle{font-size:12px;color:#B5D4F4;margin-top:2px;}
+.nav-right{font-size:12px;color:#B5D4F4;text-align:right;}
+
+/* MAIN LAYOUT */
+.main{display:grid;grid-template-columns:1fr 380px;gap:16px;
+      padding:16px;max-width:1400px;margin:0 auto;}
+
+/* CARDS */
+.card{background:#fff;border-radius:12px;padding:16px;
+      box-shadow:0 1px 4px rgba(0,0,0,0.08);}
+.card-title{font-size:13px;font-weight:600;color:#888;
+            text-transform:uppercase;letter-spacing:0.05em;
+            margin-bottom:12px;padding-bottom:8px;
+            border-bottom:1px solid #eee;}
+
+/* MAP */
+#map{height:380px;border-radius:10px;z-index:1;}
+
+/* RISK RESULT BOX */
+.risk-box{border-radius:10px;padding:20px;text-align:center;margin-bottom:14px;}
+.risk-box.High  {background:#FCEBEB;border:2px solid #E24B4A;}
+.risk-box.Medium{background:#FAEEDA;border:2px solid #BA7517;}
+.risk-box.Low   {background:#EAF3DE;border:2px solid #639922;}
+.risk-level{font-size:32px;font-weight:700;margin-bottom:4px;}
+.risk-High  {color:#791F1F;}
+.risk-Medium{color:#633806;}
+.risk-Low   {color:#27500A;}
+.risk-sub{font-size:13px;color:#666;margin-bottom:10px;}
+.risk-action{font-size:12px;padding:8px 12px;border-radius:8px;
+             background:rgba(255,255,255,0.7);margin-top:8px;line-height:1.5;}
+
+/* PROBABILITY BARS */
+.prob-bars{margin-bottom:14px;}
+.prob-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:13px;}
+.prob-label{width:60px;color:#555;}
+.prob-bar-bg{flex:1;background:#f0f0f0;border-radius:4px;height:8px;overflow:hidden;}
+.prob-bar{height:100%;border-radius:4px;transition:width 0.5s;}
+.prob-val{width:40px;text-align:right;font-weight:500;color:#333;}
+.bar-High  {background:#E24B4A;}
+.bar-Medium{background:#BA7517;}
+.bar-Low   {background:#639922;}
+
+/* CLIMATE DATA */
+.climate-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;}
+.climate-item{background:#F8F9FA;border-radius:8px;padding:10px;text-align:center;}
+.climate-label{font-size:11px;color:#888;margin-bottom:2px;}
+.climate-value{font-size:16px;font-weight:600;color:#333;}
+
+/* BUTTONS */
+.btn-auto{background:#0F6E56;color:#fff;border:none;border-radius:8px;
+          padding:11px;font-size:13px;font-weight:600;cursor:pointer;
+          width:100%;margin-bottom:8px;}
+.btn-auto:hover{background:#085041;}
+.btn-manual{background:#185FA5;color:#fff;border:none;border-radius:8px;
+            padding:11px;font-size:13px;font-weight:600;cursor:pointer;width:100%;}
+.btn-manual:hover{background:#0C447C;}
+
+/* MANUAL FORM */
+.manual-form{display:none;margin-top:14px;}
+.manual-form.open{display:block;}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;}
+.form-field{display:flex;flex-direction:column;gap:4px;}
+.form-field label{font-size:12px;color:#666;}
+.form-field input,.form-field select{
+  border:1px solid #ddd;border-radius:6px;
+  padding:7px 10px;font-size:13px;outline:none;}
+.form-field input:focus,.form-field select:focus{border-color:#185FA5;}
+.scenario-btns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px;}
+.s-btn{padding:8px 4px;border-radius:8px;border:none;cursor:pointer;font-size:12px;font-weight:600;}
+.s-high  {background:#FCEBEB;color:#791F1F;}
+.s-medium{background:#FAEEDA;color:#633806;}
+.s-low   {background:#EAF3DE;color:#27500A;}
+.btn-run{background:#1F3864;color:#fff;border:none;border-radius:8px;
+         padding:10px;font-size:13px;font-weight:600;cursor:pointer;width:100%;}
+
+/* CHART */
+#trendChart{max-height:180px;}
+
+/* ALERT PANEL */
+.alert-item{display:flex;gap:10px;align-items:flex-start;
+            padding:10px;border-radius:8px;margin-bottom:8px;}
+.alert-item.High  {background:#FCEBEB;}
+.alert-item.Medium{background:#FAEEDA;}
+.alert-item.Low   {background:#EAF3DE;}
+.alert-dot{width:10px;height:10px;border-radius:50%;margin-top:3px;flex-shrink:0;}
+.dot-High  {background:#E24B4A;}
+.dot-Medium{background:#BA7517;}
+.dot-Low   {background:#639922;}
+.alert-text{font-size:13px;color:#333;line-height:1.5;}
+.alert-time{font-size:11px;color:#888;margin-top:2px;}
+
+/* STATUS BAR */
+.status-bar{background:#fff;border-top:1px solid #eee;
+            padding:8px 24px;font-size:12px;color:#888;
+            display:flex;justify-content:space-between;}
+.status-dot{display:inline-block;width:8px;height:8px;
+            border-radius:50%;background:#639922;margin-right:6px;}
+
+/* LOADING SPINNER */
+.spinner{display:none;text-align:center;padding:20px;color:#888;font-size:13px;}
+</style>
+</head>
+<body>
+
+<!-- NAVBAR 
+<div class="navbar">
+  <div>
+    <h1>🦟 Epi-Sense</h1>
+    <div class="subtitle">ML-Based Malaria Early Warning System — Douala, Cameroon</div>
+  </div>
+  <div class="nav-right">
+    <div id="current-date"></div>
+    <div style="margin-top:2px;"><span class="status-dot"></span>System Online</div>
+  </div>
+</div> -->
+
+<!-- NAVBAR -->
+<div class="navbar">
+  <div>
+    <h1>🦟 Epi-Sense</h1>
+    <div class="subtitle">ML-Based Malaria Early Warning System — Douala, Cameroon</div>
+  </div>
+  <div class="nav-right" style="display:flex; align-items:center; gap:16px;">
+    <div>
+      <div id="current-date"></div>
+      <div style="margin-top:2px;"><span class="status-dot"></span>System Online</div>
+    </div>
+    <button onclick="downloadPDF()" style="
+      background:#B9770E; color:#fff; border:none; border-radius:8px;
+      padding:9px 16px; font-size:13px; font-weight:600; cursor:pointer;
+      white-space:nowrap;">
+      ⬇ Download Report
+    </button>
+  </div>
+</div>
+
+<!-- MAIN GRID -->
+<div class="main">
+
+  <!-- LEFT COLUMN -->
+  <div>
+
+    <!-- MAP -->
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">Douala Risk Map</div>
+      <div id="map"></div>
+    </div>
+
+    <!-- TREND CHART -->
+    <div class="card">
+      <div class="card-title">Prediction History (last 8 weeks)</div>
+      <canvas id="trendChart"></canvas>
+    </div>
+
+  </div>
+
+  <!-- RIGHT COLUMN -->
+  <div>
+
+    <!-- CURRENT RISK -->
+    <div class="card" style="margin-bottom:14px;">
+      <div class="card-title">Current Risk Assessment</div>
+      <div id="spinner" class="spinner">Running prediction...</div>
+      <div id="risk-result">
+        <div class="risk-box Low" id="risk-box">
+          <div class="risk-level risk-Low" id="risk-level-text">--</div>
+          <div class="risk-sub" id="risk-sub">Click a button below to get prediction</div>
+          <div class="risk-action" id="risk-action"></div>
+        </div>
+        <div id="alert-sent" style="display:none; margin-top:10px; padding:8px 12px;
+     background:#FDE9E9; border:1px solid #E24B4A; border-radius:8px;
+     font-size:12px; color:#791F1F; font-weight:600;">
+  🔔 Alert email sent to health officer
+</div>
+        <!-- PROBABILITY BARS -->
+        <div class="prob-bars">
+          <div class="prob-row">
+            <span class="prob-label">High</span>
+            <div class="prob-bar-bg"><div class="prob-bar bar-High" id="bar-High" style="width:0%"></div></div>
+            <span class="prob-val" id="val-High">0%</span>
+          </div>
+          <div class="prob-row">
+            <span class="prob-label">Medium</span>
+            <div class="prob-bar-bg"><div class="prob-bar bar-Medium" id="bar-Medium" style="width:0%"></div></div>
+            <span class="prob-val" id="val-Medium">0%</span>
+          </div>
+          <div class="prob-row">
+            <span class="prob-label">Low</span>
+            <div class="prob-bar-bg"><div class="prob-bar bar-Low" id="bar-Low" style="width:0%"></div></div>
+            <span class="prob-val" id="val-Low">0%</span>
+          </div>
+        </div>
+        <!-- CLIMATE DATA -->
+        <div class="card-title">Climate data used</div>
+        <div class="climate-grid">
+          <div class="climate-item">
+            <div class="climate-label">Rainfall</div>
+            <div class="climate-value" id="c-rain">--</div>
+          </div>
+          <div class="climate-item">
+            <div class="climate-label">Max Temp</div>
+            <div class="climate-value" id="c-temp">--</div>
+          </div>
+          <div class="climate-item">
+            <div class="climate-label">Humidity</div>
+            <div class="climate-value" id="c-hum">--</div>
+          </div>
+          <div class="climate-item">
+            <div class="climate-label">Season</div>
+            <div class="climate-value" id="c-season">--</div>
+          </div>
+        </div>
+        </div>
+        <!-- EXPLAINABLE AI PANEL -->
+        <div id="xai-panel" style="display:none; margin-top:14px;">
+          <div class="card-title">Why this prediction? (Explainable AI)</div>
+          <div id="xai-bars"></div>
+        </div>
+      </div>
+
+      <!-- BUTTONS -->
+      <button class="btn-auto" onclick="predictAuto()">
+        Use Live Douala Data (automatic)
+      </button>
+      <button class="btn-auto" style="background:#6A3FB5;" onclick="predictQuarters()">
+        Show All Douala Quarters
+      </button>
+      <button class="btn-manual" onclick="toggleManual()">
+        Enter Data Manually (demo mode)
+      </button>
+
+      
+
+      <!-- MANUAL FORM -->
+      <div class="manual-form" id="manual-form">
+        <div style="margin:12px 0 8px;font-size:13px;font-weight:600;color:#555;">
+          Quick scenarios:
+        </div>
+        <div class="scenario-btns">
+          <button class="s-btn s-high"   onclick="loadScenario('high')">
+            Peak rainy<br>→ HIGH
+          </button>
+          <button class="s-btn s-medium" onclick="loadScenario('medium')">
+            Transition<br>→ MEDIUM
+          </button>
+          <button class="s-btn s-low"    onclick="loadScenario('low')">
+            Dry season<br>→ LOW
+          </button>
+        </div>
+        <div class="form-grid">
+          <div class="form-field">
+            <label>Rainfall (mm)</label>
+            <input type="number" id="f-rain" value="85" step="0.1">
+          </div>
+          <div class="form-field">
+            <label>Max temp (°C)</label>
+            <input type="number" id="f-temp" value="32" step="0.1">
+          </div>
+          <div class="form-field">
+            <label>Min temp (°C)</label>
+            <input type="number" id="f-tmin" value="24" step="0.1">
+          </div>
+          <div class="form-field">
+            <label>Humidity (%)</label>
+            <input type="number" id="f-hum" value="90" step="0.1">
+          </div>
+          <div class="form-field">
+            <label>Month</label>
+            <select id="f-month">
+              <option value="1">January</option><option value="2">February</option>
+              <option value="3">March</option><option value="4">April</option>
+              <option value="5">May</option><option value="6" selected>June</option>
+              <option value="7">July</option><option value="8">August</option>
+              <option value="9">September</option><option value="10">October</option>
+              <option value="11">November</option><option value="12">December</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Season</label>
+            <select id="f-season">
+              <option value="0">Dry (Jan-Feb,Dec)</option>
+              <option value="1">Transition (Mar,Jul-Aug)</option>
+              <option value="2">Short rains (Sep-Nov)</option>
+              <option value="3" selected>Long rains (Apr-Jun)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>Rainfall 2wk ago</label>
+            <input type="number" id="f-r2" value="70" step="0.1">
+          </div>
+          <div class="form-field">
+            <label>Rainfall 4wk ago</label>
+            <input type="number" id="f-r4" value="55" step="0.1">
+          </div>
+          <div class="form-field">
+            <label>Temp 2wk ago</label>
+            <input type="number" id="f-t2" value="31.5" step="0.1">
+          </div>
+          <div class="form-field">
+            <label>Humidity 2wk ago</label>
+            <input type="number" id="f-h2" value="88" step="0.1">
+          </div>
+          <div class="form-field">
+            <label>Avg rainfall 4wk</label>
+            <input type="number" id="f-ra" value="68" step="0.1">
+          </div>
+          <div class="form-field">
+            <label>Avg temp 4wk</label>
+            <input type="number" id="f-ta" value="31" step="0.1">
+          </div>
+        </div>
+        <div class="form-field" style="margin-bottom:10px;">
+          <label>Avg humidity 4wk</label>
+          <input type="number" id="f-ha" value="89" step="0.1">
+        </div>
+        <button class="btn-run" onclick="predictManual()">
+          Run Prediction
+        </button>
+      </div>
+    </div>
+
+    <!-- ALERT PANEL -->
+    <div class="card">
+      <div class="card-title">Alert log</div>
+      <div id="alert-log">
+        <div style="font-size:13px;color:#888;text-align:center;padding:10px;">
+          No predictions yet. Click a button above.
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- STATUS BAR -->
+<div class="status-bar">
+  <div><span class="status-dot"></span>Epi-Sense v1.0 — IUC Douala Final Year Project 2025-2026</div>
+  <div>Model: Random Forest · Accuracy: 86.17% · Features: 13</div>
+</div>
+
+<script>
+  let lastManualData = null;
+// ── Date display ──────────────────────────────────────
+document.getElementById('current-date').textContent =
+  new Date().toLocaleDateString('en-GB',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+
+// ── Leaflet map ───────────────────────────────────────
+const map = L.map('map').setView([4.0511, 9.7679], 12);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+  attribution:'© OpenStreetMap contributors'
+}).addTo(map);
+
+let marker = null;
+const colors = {High:'#E24B4A', Medium:'#BA7517', Low:'#639922'};
+const labels = {High:'HIGH RISK', Medium:'MEDIUM RISK', Low:'LOW RISK'};
+
+function updateMap(risk) {
+  if (marker) map.removeLayer(marker);
+  const color = colors[risk];
+  const icon  = L.divIcon({
+    className:'',
+    html:`<div style="
+      width:60px;height:60px;border-radius:50%;
+      background:${color};opacity:0.85;
+      border:3px solid #fff;
+      box-shadow:0 0 20px ${color};
+      display:flex;align-items:center;justify-content:center;
+      color:#fff;font-weight:700;font-size:10px;text-align:center;
+      line-height:1.2;">${labels[risk]}</div>`,
+    iconSize:[60,60],
+    iconAnchor:[30,30]
+  });
+  marker = L.marker([4.0511, 9.7679], {icon}).addTo(map);
+  marker.bindPopup(`
+    <b>Douala, Cameroon</b><br>
+    Current risk: <b style="color:${color}">${labels[risk]}</b><br>
+    Updated: ${new Date().toLocaleTimeString()}
+  `).openPopup();
+}
+
+// ── Trend chart ───────────────────────────────────────
+const trendCtx = document.getElementById('trendChart').getContext('2d');
+const trendData = {
+  labels: [],
+  datasets:[{
+    label:'Risk level',
+    data:[],
+    borderColor:'#185FA5',
+    backgroundColor:'rgba(24,95,165,0.1)',
+    pointBackgroundColor:[],
+    pointRadius:6,
+    tension:0.3,
+    fill:true
+  }]
+};
+const trendChart = new Chart(trendCtx,{
+  type:'line',
+  data:trendData,
+  options:{
+    responsive:true,
+    maintainAspectRatio:true,
+    scales:{
+      y:{min:0,max:3,ticks:{
+        stepSize:1,
+        callback:v=>['','Low','Medium','High'][v]||''
+      }},
+      x:{ticks:{maxRotation:0}}
+    },
+    plugins:{legend:{display:false}}
+  }
+});
+
+const riskToNum = {Low:1, Medium:2, High:3};
+const numColors = {1:'#639922', 2:'#BA7517', 3:'#E24B4A'};
+
+function addToChart(risk) {
+  const now = new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  const num  = riskToNum[risk];
+  if (trendData.labels.length >= 8) {
+    trendData.labels.shift();
+    trendData.datasets[0].data.shift();
+    trendData.datasets[0].pointBackgroundColor.shift();
+  }
+  trendData.labels.push(now);
+  trendData.datasets[0].data.push(num);
+  trendData.datasets[0].pointBackgroundColor.push(numColors[num]);
+  trendChart.update();
+}
+
+// ── Alert log ─────────────────────────────────────────
+const alertLog = [];
+function addAlert(risk, message) {
+  const now = new Date().toLocaleTimeString();
+  alertLog.unshift({risk, message, time:now});
+  if (alertLog.length > 5) alertLog.pop();
+  const html = alertLog.map(a=>`
+    <div class="alert-item ${a.risk}">
+      <div class="alert-dot dot-${a.risk}"></div>
+      <div>
+        <div class="alert-text">${a.message}</div>
+        <div class="alert-time">${a.time}</div>
+      </div>
+    </div>`).join('');
+  document.getElementById('alert-log').innerHTML = html;
+}
+
+// ── Display result ────────────────────────────────────
+const actions = {
+  High:   'Deploy health workers immediately. Distribute bed nets. Spray insecticide in breeding areas. Alert district health officers.',
+  Medium: 'Monitor closely this week. Put prevention teams on standby. Check mosquito breeding sites.',
+  Low:    'No immediate action required. Continue routine weekly surveillance.'
+};
+const seasonNames = {0:'Dry season',1:'Transition',2:'Short rains',3:'Long rains'};
+
+function displayResult(risk, probs, climate) {
+  // Risk box
+  const box = document.getElementById('risk-box');
+  box.className = 'risk-box ' + risk;
+  document.getElementById('risk-level-text').className = 'risk-level risk-' + risk;
+  document.getElementById('risk-level-text').textContent = risk.toUpperCase() + ' RISK';
+  document.getElementById('risk-sub').textContent =
+    'Model confidence: ' + (Math.max(...Object.values(probs))*100).toFixed(1) + '%';
+  document.getElementById('risk-action').textContent = actions[risk];
+
+  // Probability bars
+  ['High','Medium','Low'].forEach(label=>{
+    const pct = ((probs[label]||0)*100).toFixed(1);
+    document.getElementById('bar-'+label).style.width = pct+'%';
+    document.getElementById('val-'+label).textContent  = pct+'%';
+  });
+
+  // Climate data
+  if (climate) {
+    document.getElementById('c-rain').textContent   = climate.rainfall_mm.toFixed(1)+'mm';
+    document.getElementById('c-temp').textContent   = climate.temp_max.toFixed(1)+'°C';
+    document.getElementById('c-hum').textContent    = climate.humidity.toFixed(1)+'%';
+    document.getElementById('c-season').textContent = seasonNames[climate.season]||'--';
+  }
+
+  // Map
+  updateMap(risk);
+
+  // Chart
+  addToChart(risk);
+
+  // Alert log
+  const msgs = {
+    High:   'HIGH RISK detected in Douala — immediate intervention recommended',
+    Medium: 'MEDIUM RISK in Douala — monitor situation closely',
+    Low:    'LOW RISK in Douala — situation stable'
+  };
+  addAlert(risk, msgs[risk]);
+}
+
+// ── API calls ─────────────────────────────────────────
+function showSpinner(show) {
+  document.getElementById('spinner').style.display    = show ? 'block' : 'none';
+  document.getElementById('risk-result').style.opacity = show ? '0.3' : '1';
+}
+
+async function predictAuto() {
+  lastManualData = null;
+  showSpinner(true);
+
+  // Hide any previous "alert sent" message
+  document.getElementById('alert-sent').style.display = 'none';
+
+  try {
+    // First get the climate data and prediction from the auto endpoint
+    const res  = await fetch('/predict/auto');
+    const data = await res.json();
+    displayResult(data.risk_level, data.probabilities, data.climate_data_used);
+
+    // If the risk is High, send the alert email
+    if (data.risk_level === 'High') {
+      const alertRes = await fetch('/predict/alert', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data.climate_data_used)
+      });
+      const alertData = await alertRes.json();
+
+      // Show the "alert sent" message if it was sent
+      if (alertData.alert && alertData.alert.sent) {
+        const box = document.getElementById('alert-sent');
+        box.textContent = '🔔 Alert email sent to health officer ('
+                          + alertData.alert.to + ')';
+        box.style.display = 'block';
+
+        // Hide the message automatically after 5 seconds
+        setTimeout(function() {
+          box.style.display = 'none';
+        }, 5000);
+      }
+    }
+  } catch(e) {
+    alert('Could not reach API. Make sure server is running.');
+  }
+  showSpinner(false);
+}
+
+async function predictManual() {
+  
+  showSpinner(true);
+  const body = {
+    rainfall_mm:     parseFloat(document.getElementById('f-rain').value),
+    temp_max:        parseFloat(document.getElementById('f-temp').value),
+    temp_min:        parseFloat(document.getElementById('f-tmin').value),
+    humidity:        parseFloat(document.getElementById('f-hum').value),
+    month:           parseInt(document.getElementById('f-month').value),
+    season:          parseInt(document.getElementById('f-season').value),
+    rainfall_lag_2w: parseFloat(document.getElementById('f-r2').value),
+    rainfall_lag_4w: parseFloat(document.getElementById('f-r4').value),
+    temp_lag_2w:     parseFloat(document.getElementById('f-t2').value),
+    humidity_lag_2w: parseFloat(document.getElementById('f-h2').value),
+    rainfall_4w_avg: parseFloat(document.getElementById('f-ra').value),
+    temp_4w_avg:     parseFloat(document.getElementById('f-ta').value),
+    humidity_4w_avg: parseFloat(document.getElementById('f-ha').value)
+  };
+  lastManualData = body;
+  try {
+    const res  = await fetch('/predict', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(body)
+    });
+    const data = await res.json();
+    displayResult(data.risk_level, data.probabilities, body);
+    explainPrediction(body);
+  } catch(e) {
+    alert('Could not reach API.');
+  }
+  showSpinner(false);
+}
+
+function toggleManual() {
+  const form = document.getElementById('manual-form');
+  form.classList.toggle('open');
+}
+
+// ── Quick scenarios ───────────────────────────────────
+const scenarios = {
+  high:  {rain:95,temp:33,tmin:24,hum:92,month:5,season:3,r2:80,r4:70,t2:32,h2:91,ra:75,ta:32,ha:90},
+  medium:{rain:35,temp:29,tmin:22,hum:78,month:3,season:1,r2:20,r4:10,t2:28,h2:72,ra:22,ta:28,ha:74},
+  low:   {rain:3, temp:32,tmin:21,hum:60,month:1,season:0,r2:5, r4:4, t2:31,h2:62,ra:4, ta:31,ha:61}
+};
+
+function loadScenario(type) {
+  const s = scenarios[type];
+  document.getElementById('f-rain').value  = s.rain;
+  document.getElementById('f-temp').value  = s.temp;
+  document.getElementById('f-tmin').value  = s.tmin;
+  document.getElementById('f-hum').value   = s.hum;
+  document.getElementById('f-month').value = s.month;
+  document.getElementById('f-season').value= s.season;
+  document.getElementById('f-r2').value    = s.r2;
+  document.getElementById('f-r4').value    = s.r4;
+  document.getElementById('f-t2').value    = s.t2;
+  document.getElementById('f-h2').value    = s.h2;
+  document.getElementById('f-ra').value    = s.ra;
+  document.getElementById('f-ta').value    = s.ta;
+  document.getElementById('f-ha').value    = s.ha;
+}
+
+// ── Per-quarter prediction for Douala ─────────────────
+let quarterMarkers = [];
+
+async function predictQuarters() {
+  try {
+    let data;
+    if (lastManualData) {
+      // Use the manual values the user last entered
+      const res = await fetch('/predict/quarters/manual', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(lastManualData)
+      });
+      data = await res.json();
+    } else {
+      // No manual data yet — use live Douala weather
+      const res = await fetch('/predict/quarters');
+      data = await res.json();
+    }
+
+    if (marker) { map.removeLayer(marker); marker = null; }
+    quarterMarkers.forEach(m => map.removeLayer(m));
+    quarterMarkers = [];
+
+    const qColors = {High:'#E24B4A', Medium:'#BA7517', Low:'#639922'};
+
+    data.quarters.forEach(q => {
+      const color = qColors[q.risk_level];
+      const icon = L.divIcon({
+        className: '',
+        html: `<div style="
+          width:34px;height:34px;border-radius:50%;
+          background:${color};opacity:0.9;
+          border:3px solid #fff;
+          box-shadow:0 0 12px ${color};
+          display:flex;align-items:center;justify-content:center;
+          color:#fff;font-weight:700;font-size:9px;">${q.risk_level[0]}</div>`,
+        iconSize:[34,34], iconAnchor:[17,17]
+      });
+      const m = L.marker([q.latitude, q.longitude], {icon}).addTo(map);
+      m.bindPopup(`
+        <b>${q.quarter}</b><br>
+        Risk: <b style="color:${color}">${q.risk_level.toUpperCase()}</b><br>
+        <small>${q.note}</small>
+      `);
+      quarterMarkers.push(m);
+    });
+
+    const highCount = data.quarters.filter(q => q.risk_level === 'High').length;
+    const medCount  = data.quarters.filter(q => q.risk_level === 'Medium').length;
+    const lowCount  = data.quarters.filter(q => q.risk_level === 'Low').length;
+
+    const box = document.getElementById('risk-box');
+    if (box) {
+      box.className = 'risk-box Medium';
+      document.getElementById('risk-level-text').className = 'risk-level';
+      document.getElementById('risk-level-text').textContent = 'PER-QUARTER VIEW';
+      document.getElementById('risk-sub').textContent =
+        data.quarters.length + ' quarters analysed'
+        + (lastManualData ? ' (manual data)' : ' (live data)');
+      document.getElementById('risk-action').innerHTML =
+        '<b>' + highCount + '</b> High &nbsp; <b>' + medCount + '</b> Medium &nbsp; <b>' + lowCount + '</b> Low';
+    }
+
+    const group = L.featureGroup(quarterMarkers);
+    map.fitBounds(group.getBounds().pad(0.2));
+
+  } catch(e) {
+    alert('Could not load quarter predictions.');
+  }
+}
+// ── Explainable AI display ────────────────────────────
+async function explainPrediction(inputData) {
+  try {
+    const res = await fetch('/predict/explain', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(inputData)
+    });
+    const data = await res.json();
+
+    const panel = document.getElementById('xai-panel');
+    const bars  = document.getElementById('xai-bars');
+    bars.innerHTML = '';
+
+    // Find the max importance to scale the bars
+    const maxImp = Math.max(...data.explanation.map(e => e.importance_percent));
+
+    data.explanation.forEach(item => {
+      const width = (item.importance_percent / maxImp) * 100;
+      const row = document.createElement('div');
+      row.style.marginBottom = '8px';
+      row.innerHTML = `
+        <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:2px;">
+          <span style="color:#444;">${item.feature}</span>
+          <span style="color:#185FA5; font-weight:600;">${item.importance_percent}%</span>
+        </div>
+        <div style="background:#eef1f5; border-radius:4px; height:8px; overflow:hidden;">
+          <div style="width:${width}%; height:100%; background:#185FA5; border-radius:4px;"></div>
+        </div>
+      `;
+      bars.appendChild(row);
+    });
+
+    panel.style.display = 'block';
+  } catch(e) {
+    console.log('XAI error:', e);
+  }
+}
+// ── Download PDF risk bulletin ────────────────────────
+async function downloadPDF() {
+  // Use the last manual values if they exist, otherwise use a default
+  const body = lastManualData || {
+    rainfall_mm: 50, temp_max: 30, temp_min: 23, humidity: 88,
+    month: 6, season: 3, rainfall_lag_2w: 45, rainfall_lag_4w: 50,
+    temp_lag_2w: 30, humidity_lag_2w: 87, rainfall_4w_avg: 48,
+    temp_4w_avg: 30, humidity_4w_avg: 88
+  };
+
+  try {
+    const res = await fetch('/report/pdf', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)
+    });
+
+    // Convert the response into a downloadable file
+    const blob = await res.blob();
+    const url  = window.URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = 'epi_sense_bulletin.pdf';
+    a.click();
+    window.URL.revokeObjectURL(url);
+  } catch(e) {
+    alert('Could not generate PDF.');
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+Model: Random Forest
+Accuracy  : 86.17%
+Precision : 88.77%
+Recall    : 86.17%
+F1-Score  : 86.61%
+Features  : 13
+Dataset   : epi_sense_climate_dataset.csv
+Approach  : Climate-only features (fully automatic deployment)
